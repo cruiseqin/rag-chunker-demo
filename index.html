@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RAG文档切片与检索演示 - 2.5</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      min-height: 100vh;
+      padding: 20px;
+    }
+
+    .container {
+      max-width: 1400px;
+      margin: 0 auto;
+      background: white;
+      border-radius: 12px;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+      overflow: hidden;
+    }
+
+    header {
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: white;
+      padding: 30px;
+      text-align: center;
+    }
+
+    header h1 {
+      font-size: 24px;
+      margin-bottom: 10px;
+    }
+
+    header p {
+      opacity: 0.9;
+      font-size: 14px;
+    }
+
+    .main-content {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 0;
+      min-height: 700px;
+    }
+
+    .panel {
+      padding: 25px;
+      border-right: 1px solid #e5e7eb;
+    }
+
+    .panel:last-child {
+      border-right: none;
+    }
+
+    /* 文件上传区域样式 */
+    .upload-area {
+      border: 2px dashed #d1d5db;
+      border-radius: 8px;
+      padding: 30px;
+      text-align: center;
+      background: #f9fafb;
+      transition: all 0.3s;
+      cursor: pointer;
+      margin-bottom: 15px;
+    }
+
+    .upload-area:hover {
+      border-color: #667eea;
+      background: #f0f4ff;
+    }
+
+    .upload-area.dragover {
+      border-color: #667eea;
+      background: #e0e7ff;
+      transform: scale(1.02);
+    }
+
+    .upload-icon {
+      font-size: 48px;
+      margin-bottom: 10px;
+    }
+
+    .upload-text {
+      font-size: 14px;
+      color: #374151;
+      margin-bottom: 5px;
+    }
+
+    .upload-hint {
+      font-size: 12px;
+      color: #9ca3af;
+    }
+
+    .file-info {
+      display: none;
+      padding: 12px;
+      background: #d1fae5;
+      border-radius: 6px;
+      margin-bottom: 15px;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .file-info.show {
+      display: flex;
+    }
+
+    .file-name {
+      flex: 1;
+      font-size: 13px;
+      color: #065f46;
+      font-weight: 600;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .file-size {
+      font-size: 12px;
+      color: #059669;
+    }
+
+    .file-remove {
+      background: #ef4444;
+      color: white;
+      border: none;
+      border-radius: 4px;
+      padding: 4px 8px;
+      cursor: pointer;
+      font-size: 12px;
+    }
+
+    .file-remove:hover {
+      background: #dc2626;
+    }
+
+    #fileInput {
+      display: none;
+    }
+
+    .panel-title {
+      font-size: 18px;
+      font-weight: 600;
+      margin-bottom: 20px;
+      color: #1f2937;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .config-section {
+      margin-bottom: 20px;
+      padding: 15px;
+      background: #f9fafb;
+      border-radius: 8px;
+    }
+
+    .form-group {
+      margin-bottom: 15px;
+    }
+
+    .form-group label {
+      display: block;
+      font-size: 13px;
+      font-weight: 600;
+      color: #374151;
+      margin-bottom: 5px;
+    }
+
+    .form-group input,
+    .form-group textarea,
+    .form-group select {
+      width: 100%;
+      padding: 10px;
+      border: 1px solid #d1d5db;
+      border-radius: 6px;
+      font-size: 14px;
+      font-family: inherit;
+    }
+
+    .form-group textarea {
+      height: 200px;
+      resize: vertical;
+      font-family: 'Courier New', monospace;
+      font-size: 13px;
+      line-height: 1.6;
+    }
+
+    button {
+      padding: 12px 20px;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: white;
+      border: none;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s;
+      margin-right: 8px;
+      margin-bottom: 8px;
+    }
+
+    button:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
+    }
+
+    button.secondary {
+      background: #f3f4f6;
+      color: #374151;
+    }
+
+    button.secondary:hover {
+      background: #e5e7eb;
+      box-shadow: none;
+    }
+
+    .chunks-container {
+      max-height: 500px;
+      overflow-y: auto;
+    }
+
+    .chunk-item {
+      padding: 12px;
+      background: white;
+      border: 2px solid #e5e7eb;
+      border-radius: 8px;
+      margin-bottom: 10px;
+      transition: all 0.2s;
+    }
+
+    .chunk-item:hover {
+      border-color: #667eea;
+      box-shadow: 0 2px 8px rgba(102, 126, 234, 0.2);
+    }
+
+    .chunk-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+    }
+
+    .chunk-index {
+      background: #667eea;
+      color: white;
+      padding: 2px 8px;
+      border-radius: 12px;
+      font-size: 11px;
+      font-weight: 600;
+    }
+
+    .chunk-size {
+      font-size: 11px;
+      color: #6b7280;
+    }
+
+    .chunk-content {
+      font-size: 13px;
+      color: #374151;
+      line-height: 1.6;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      display: -webkit-box;
+      -webkit-line-clamp: 3;
+      -webkit-box-orient: vertical;
+    }
+
+    .chunk-meta {
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px solid #f3f4f6;
+      font-size: 11px;
+      color: #9ca3af;
+    }
+
+    .search-results {
+      max-height: 500px;
+      overflow-y: auto;
+    }
+
+    .result-item {
+      padding: 15px;
+      background: white;
+      border: 2px solid #e5e7eb;
+      border-radius: 8px;
+      margin-bottom: 12px;
+      transition: all 0.2s;
+    }
+
+    .result-item:hover {
+      border-color: #10b981;
+      box-shadow: 0 2px 8px rgba(16, 185, 129, 0.2);
+    }
+
+    .result-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+
+    .similarity-score {
+      padding: 4px 12px;
+      border-radius: 16px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .score-high {
+      background: #d1fae5;
+      color: #065f46;
+    }
+
+    .score-medium {
+      background: #fef3c7;
+      color: #92400e;
+    }
+
+    .score-low {
+      background: #fee2e2;
+      color: #991b1b;
+    }
+
+    .result-content {
+      font-size: 13px;
+      color: #374151;
+      line-height: 1.6;
+      margin-bottom: 8px;
+    }
+
+    .result-meta {
+      font-size: 11px;
+      color: #6b7280;
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+      margin-bottom: 20px;
+    }
+
+    .stat-card {
+      padding: 12px;
+      background: #f9fafb;
+      border-radius: 8px;
+      text-align: center;
+    }
+
+    .stat-value {
+      font-size: 24px;
+      font-weight: 700;
+      color: #667eea;
+      margin-bottom: 4px;
+    }
+
+    .stat-label {
+      font-size: 11px;
+      color: #6b7280;
+    }
+
+    .highlight {
+      background: #fef3c7;
+      padding: 2px 4px;
+      border-radius: 3px;
+    }
+
+    @media (max-width: 1024px) {
+      .main-content {
+        grid-template-columns: 1fr;
+      }
+
+      .panel {
+        border-right: none;
+        border-bottom: 1px solid #e5e7eb;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>📄 RAG文档切片与检索演示</h1>
+      <p>2.5 文章配套代码：智能切片算法、重叠策略、向量检索</p>
+    </header>
+
+    <div class="main-content">
+      <!-- 左侧面板：文档输入与切片配置 -->
+      <div class="panel">
+        <h2 class="panel-title">📝 文档输入</h2>
+        
+        <!-- 文件上传区域 -->
+        <div class="upload-area" id="uploadArea">
+          <div class="upload-icon">📄</div>
+          <div class="upload-text">点击或拖拽文件到此处上传</div>
+          <div class="upload-hint">支持 .txt, .md, .json, .csv, .log 格式</div>
+        </div>
+        <input type="file" id="fileInput" accept=".txt,.md,.json,.csv,.log" onchange="handleFileUpload(event)">
+        
+        <!-- 文件信息显示 -->
+        <div class="file-info" id="fileInfo">
+          <span>📎</span>
+          <span class="file-name" id="fileName"></span>
+          <span class="file-size" id="fileSize"></span>
+          <button class="file-remove" onclick="removeFile()">✕</button>
+        </div>
+        
+        <div class="config-section">
+          <div class="form-group">
+            <label>切片大小（字符数）</label>
+            <input type="number" id="chunkSize" value="500" min="100" max="2000" step="50">
+          </div>
+          <div class="form-group">
+            <label>重叠大小（字符数）</label>
+            <input type="number" id="chunkOverlap" value="50" min="0" max="200" step="10">
+          </div>
+          <div class="form-group">
+            <label>切片策略</label>
+            <select id="chunkStrategy">
+              <option value="smart">智能分隔符（推荐）</option>
+              <option value="fixed">固定长度</option>
+              <option value="paragraph">按段落</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label>文档内容 <span style="color: #9ca3af; font-weight: normal;">（可手动编辑）</span></label>
+          <textarea id="documentText" placeholder="粘贴文档内容或上传文件...">React性能优化是前端开发中的重要课题。首先，我们需要理解React的渲染机制。React使用虚拟DOM来优化更新过程，当状态改变时，React会创建一个新的虚拟DOM树，然后与旧的虚拟DOM树进行比较，这个过程叫做diffing。
+
+其次，合理使用React.memo可以避免不必要的组件重渲染。React.memo是一个高阶组件，它会记忆组件的渲染结果，只有当props发生变化时才重新渲染。这对于纯展示组件特别有用。
+
+第三，useMemo和useCallback是两个重要的Hook。useMemo用于缓存计算结果，避免在每次渲染时都执行昂贵的计算。useCallback则用于缓存函数引用，防止因为函数引用变化导致的子组件重渲染。
+
+另外，代码分割也是提升性能的关键手段。通过React.lazy和Suspense，我们可以实现组件的懒加载，只在需要时才加载对应的代码块。这样可以显著减少首屏加载时间。
+
+最后，虚拟列表技术对于长列表渲染非常有效。当需要渲染成千上万条数据时，只渲染可视区域内的元素，可以大幅降低DOM节点数量，提升滚动性能。</textarea>
+        </div>
+
+        <button onclick="chunkDocument()">✂️ 执行切片</button>
+        <button class="secondary" onclick="loadExample()">📋 加载示例</button>
+      </div>
+
+      <!-- 中间面板：切片结果展示 -->
+      <div class="panel">
+        <h2 class="panel-title">📊 切片结果</h2>
+        
+        <div class="stats-grid">
+          <div class="stat-card">
+            <div class="stat-value" id="totalChunks">0</div>
+            <div class="stat-label">切片总数</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-value" id="avgChunkSize">0</div>
+            <div class="stat-label">平均长度</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-value" id="overlapRatio">0%</div>
+            <div class="stat-label">重叠比例</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-value" id="totalChars">0</div>
+            <div class="stat-label">总字符数</div>
+          </div>
+        </div>
+
+        <div class="chunks-container" id="chunksContainer">
+          <p style="color: #9ca3af; text-align: center; padding: 40px 0;">
+            点击"执行切片"查看结果
+          </p>
+        </div>
+      </div>
+
+      <!-- 右侧面板：检索测试 -->
+      <div class="panel">
+        <h2 class="panel-title">🔍 检索测试</h2>
+        
+        <div class="config-section">
+          <div class="form-group">
+            <label>查询问题</label>
+            <textarea id="queryText" placeholder="输入自然语言问题..." style="height: 80px;">如何优化React性能？</textarea>
+          </div>
+          <div class="form-group">
+            <label>返回结果数</label>
+            <select id="topK">
+              <option value="1">Top 1</option>
+              <option value="2">Top 2</option>
+              <option value="3" selected>Top 3</option>
+              <option value="5">Top 5</option>
+            </select>
+          </div>
+          <button onclick="testRetrieval()">🔎 执行检索</button>
+        </div>
+
+        <h3 style="font-size: 14px; margin: 20px 0 15px; color: #374151;">检索结果</h3>
+        <div class="search-results" id="searchResults">
+          <p style="color: #9ca3af; text-align: center; padding: 40px 0;">
+            输入问题后点击"执行检索"
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="chunker.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
